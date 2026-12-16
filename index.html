@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Giros por mes</title>
-<meta name="claude:search" content="Herramienta para subir un Excel de transferencias y ver, mes por mes, cuántos giros de subida y de bajada hubo y por qué monto. Descarta automáticamente los cruces entre cuentas y marca el mes en curso. Página clara con una zona para soltar el archivo, una tabla mensual con totales y barras, y un listado de cruces excluidos. Parecido a un resumen o tablero de transferencias.">
+<meta name="claude:search" content="Herramienta para subir un Excel de transferencias y ver, mes por mes, cuántos giros de subida y de bajada hubo y por qué monto. Descarta automáticamente los cruces entre cuentas, marca el mes en curso, muestra el promedio mensual y exporta un Excel con formato. Página clara con una zona para soltar el archivo, una tabla mensual con totales y barras, y un listado de cruces excluidos. Parecido a un resumen o tablero de transferencias.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -41,7 +41,7 @@ label.btn{background:var(--red);border-color:var(--red);color:#fff}
 <header class="w">
   <div class="tab">Transferencias</div>
   <h1>Giros de subida y bajada, mes por mes</h1>
-  <p>Subí el Excel que baja del sistema. Subida = <em>Hacia el exterior</em>, bajada = <em>Desde el exterior</em>. Todo cuenta como giro, diga TT o no, salvo los cruces entre cuentas propias (P.F. → P.F.), a menos que el concepto diga «X GIRO». Las de cliente a cliente (Cte. → Cte.) suman una subida y una bajada, como en la planilla. Compra/venta de USDT no se cuenta (tilde para incluirla).</p>
+  <p>Subí el Excel que baja del sistema. Subida = <em>Hacia el exterior</em>, bajada = <em>Desde el exterior</em>. Todo cuenta como giro, diga TT o no, salvo los cruces entre cuentas propias (P.F. → P.F.), a menos que el concepto diga «X GIRO». Las de cliente a cliente (Cte. → Cte.) suman una subida y una bajada, como en la planilla. Compra/venta de USDT no se cuenta (tilde para incluirla). El promedio es el total dividido 12.</p>
   <div id="drop">
     <div><strong>Soltá el archivo acá</strong><span>.xlsx, .xls o .csv — se procesa en tu navegador, no se sube a ningún lado</span></div>
     <label class="btn" for="file">Elegir archivo<input id="file" type="file" accept=".xlsx,.xls,.csv"></label>
@@ -67,6 +67,7 @@ th:first-child,td:first-child{text-align:left}
 td{padding:9px 10px;border-bottom:1px solid var(--rule)}
 tr.tot td{font-weight:700;border-top:2px solid var(--ink);border-bottom:0;background:var(--pan)}
 tr.cur td{color:var(--mut);font-style:italic}
+tr.avg td{font-style:italic;color:var(--sl);font-weight:600;background:var(--pan)}
 .gr{font-weight:700}
 .mini{display:flex;height:8px;width:120px;background:var(--pan);border-radius:2px;overflow:hidden}
 .mini i{display:block;height:100%}
@@ -81,6 +82,7 @@ tr.cur td{color:var(--mut);font-style:italic}
       <label><input type="checkbox" id="hideCur" checked> Ocultar mes en curso</label>
       <label><input type="checkbox" id="usdt"> Contar compra/venta USDT</label>
       <label><input type="checkbox" id="swap"> Invertir subida/bajada</label>
+      <button id="xls" style="background:var(--sl);border-color:var(--sl);color:#fff">Exportar a Excel</button>
       <button id="copy">Copiar tabla</button>
     </div>
   </div>
@@ -92,7 +94,7 @@ tr.cur td{color:var(--mut);font-style:italic}
   <p class="leg" id="otros"></p>
 </main>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
 <script>
 {
 const $=id=>document.getElementById(id);
@@ -101,7 +103,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const nf=new Intl.NumberFormat('es-AR');
 const mf=new Intl.NumberFormat('es-AR',{maximumFractionDigits:0});
 const now=new Date(); const curKey=now.getFullYear()*100+now.getMonth()+1;
-let rows=null, cruces=[], otros={anul:0,noconf:0,sinSent:0,sinFecha:0};
+let rows=null, last=null, fname='', cruces=[], otros={anul:0,noconf:0,sinSent:0,sinFecha:0};
 
 const norm=s=>String(s??'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').trim();
 const tipo=s=>{const t=norm(s).split(':')[0].replace(/\./g,'').trim();return t};
@@ -174,11 +176,14 @@ function render(){
     T.u+=u;T.d+=d;T.uM+=uM;T.dM+=dM;T.cr+=b.cr;
     h+=`<tr class="${k===curKey?'cur':''}"><td>${lab(k)}${k===curKey?' (en curso)':''}</td><td class="num">${nf.format(u)}</td><td class="num">${nf.format(d)}</td><td class="num gr">${nf.format(u+d)}</td><td class="num">${mf.format(uM)}</td><td class="num">${mf.format(dM)}</td><td class="num">${nf.format(b.cr)}</td><td><div class="mini" style="width:${Math.max(8,120*(u+d)/max)}px"><i style="width:${u/(u+d||1)*100}%;background:var(--sl)"></i><i style="flex:1;background:var(--red)"></i></div></td></tr>`;
   }
-  h+=`<tr class="tot"><td>Total</td><td class="num">${nf.format(T.u)}</td><td class="num">${nf.format(T.d)}</td><td class="num">${nf.format(T.u+T.d)}</td><td class="num">${mf.format(T.uM)}</td><td class="num">${mf.format(T.dM)}</td><td class="num">${nf.format(T.cr)}</td><td></td></tr></tbody>`;
+  h+=`<tr class="tot"><td>Total</td><td class="num">${nf.format(T.u)}</td><td class="num">${nf.format(T.d)}</td><td class="num">${nf.format(T.u+T.d)}</td><td class="num">${mf.format(T.uM)}</td><td class="num">${mf.format(T.dM)}</td><td class="num">${nf.format(T.cr)}</td><td></td></tr>`;
+  const A=x=>x/12, nf1=new Intl.NumberFormat('es-AR',{maximumFractionDigits:1});
+  h+=`<tr class="avg"><td>Promedio (total ÷ 12)</td><td class="num">${nf1.format(A(T.u))}</td><td class="num">${nf1.format(A(T.d))}</td><td class="num">${nf1.format(A(T.u+T.d))}</td><td class="num">${mf.format(A(T.uM))}</td><td class="num">${mf.format(A(T.dM))}</td><td class="num">${nf1.format(A(T.cr))}</td><td></td></tr></tbody>`;
+  last={keys,T,data:keys.map(k=>{const b=rows[k];return [lab(k)+(k===curKey?' (en curso)':''),V(b,U),V(b,D),V(b,U)+V(b,D),VM(b,U),VM(b,D),b.cr]})};
   $('tbl').innerHTML=h;
   const per=keys.length?lab(keys[0])+' – '+lab(keys.at(-1)):'';
   $('kpis').innerHTML=[
-    ['up',nf.format(T.u),'giros de subida'],['dn',nf.format(T.d),'giros de bajada'],['',nf.format(T.u+T.d),'giros totales · '+esc(per)],['',nf.format(T.cr),'cruces excluidos']
+    ['up',nf.format(T.u),'giros de subida'],['dn',nf.format(T.d),'giros de bajada'],['',nf.format(T.u+T.d),'giros totales · '+esc(per)],['',new Intl.NumberFormat('es-AR',{maximumFractionDigits:1}).format((T.u+T.d)/12),'promedio de giros por mes (total ÷ 12)']
   ].map(([c,v,t])=>`<div class="kpi ${c}"><b>${v}</b><span>${t}</span></div>`).join('');
   const sel=$('cm'), prev=sel.value;
   const ck=[...new Set(cruces.map(x=>x.key))].sort((a,b)=>a-b);
@@ -205,7 +210,7 @@ function renderCru(){
 function load(file){
   const msg=$('msg'); msg.className=''; msg.textContent='Leyendo '+file.name+'…';
   const fr=new FileReader();
-  fr.onload=()=>{try{process(parse(new Uint8Array(fr.result)));$('res').style.display='block';msg.textContent='Archivo: '+file.name}catch(e){msg.className='err';msg.textContent='No pude leer el archivo: '+e.message}};
+  fr.onload=()=>{try{fname=file.name;process(parse(new Uint8Array(fr.result)));$('res').style.display='block';msg.textContent='Archivo: '+file.name}catch(e){msg.className='err';msg.textContent='No pude leer el archivo: '+e.message}};
   fr.onerror=()=>{msg.className='err';msg.textContent='No pude abrir el archivo.'};
   fr.readAsArrayBuffer(file);
 }
@@ -219,6 +224,46 @@ $('hideCur').addEventListener('change',render);
 $('swap').addEventListener('change',render);
 $('usdt').addEventListener('change',render);
 $('cm').addEventListener('change',renderCru);
+$('xls').addEventListener('click',()=>{
+  if(!last)return;
+  const bd={style:'thin',color:{rgb:'CFD8DD'}}, B={top:bd,bottom:bd,left:bd,right:bd};
+  const st={
+    title:{font:{name:'Calibri',sz:16,bold:true,color:{rgb:'121212'}}},
+    sub:{font:{name:'Calibri',sz:10,italic:true,color:{rgb:'5B6670'}}},
+    head:{font:{name:'Calibri',bold:true,color:{rgb:'FFFFFF'}},fill:{fgColor:{rgb:'2E6F8E'}},alignment:{horizontal:'center',vertical:'center',wrapText:true},border:B},
+    cell:{font:{name:'Calibri'},border:B},
+    tot:{font:{name:'Calibri',bold:true},fill:{fgColor:{rgb:'E3ECF0'}},border:{...B,top:{style:'medium',color:{rgb:'121212'}}}},
+    avg:{font:{name:'Calibri',bold:true,italic:true,color:{rgb:'2E6F8E'}},fill:{fgColor:{rgb:'F3F7F9'}},border:B}
+  };
+  const H=['Mes','Giros subida','Giros bajada','Total giros','Monto subida (USD)','Monto bajada (USD)','Cruces excluidos'];
+  const fmt=i=>i===0?null:(i===4||i===5)?'#,##0.00':'#,##0';
+  const afmt=i=>i===0?null:(i===4||i===5)?'#,##0.00':'#,##0.0';
+  const T=last.T, tot=['Total',T.u,T.d,T.u+T.d,T.uM,T.dM,T.cr], avg=['Promedio (total ÷ 12)',...tot.slice(1).map(x=>x/12)];
+  const per=last.keys.length?lab(last.keys[0])+' – '+lab(last.keys.at(-1)):'';
+  const aoa=[['Giros de subida y bajada por mes'],['Archivo: '+fname+' · Período: '+per+' · Sin cruces entre cuentas'+($('usdt').checked?'':' · Sin compra/venta USDT')],[],H,...last.data,tot,avg];
+  const ws=XLSX.utils.aoa_to_sheet(aoa);
+  const r0=3, n=last.data.length;
+  for(let r=0;r<aoa.length;r++)for(let c=0;c<7;c++){
+    const a=XLSX.utils.encode_cell({r,c}); const cl=ws[a]; if(!cl)continue;
+    if(r===0)cl.s=st.title; else if(r===1)cl.s=st.sub;
+    else if(r===r0)cl.s=st.head;
+    else if(r>r0&&r<=r0+n){cl.s=st.cell;if(fmt(c))cl.z=fmt(c)}
+    else if(r===r0+n+1){cl.s=st.tot;if(fmt(c))cl.z=fmt(c)}
+    else if(r===r0+n+2){cl.s=st.avg;if(afmt(c))cl.z=afmt(c)}
+  }
+  ws['!cols']=[{wch:24},{wch:13},{wch:13},{wch:13},{wch:20},{wch:20},{wch:15}];
+  ws['!rows']=[{hpt:24},{},{},{hpt:30}];
+  ws['!merges']=[{s:{r:0,c:0},e:{r:0,c:6}},{s:{r:1,c:0},e:{r:1,c:6}}];
+  const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'Resumen');
+  const sw=$('swap').checked;
+  const cr=[['Fecha','Sentido','Origen','Destino','Concepto','Importe (USD)'],...cruces.slice().sort((a,b)=>a.f-b.f).map(x=>[(Date.UTC(x.f.getFullYear(),x.f.getMonth(),x.f.getDate())-Date.UTC(1899,11,30))/864e5,(x.dir==='up')!==sw?'Subida':'Bajada',String(x.ori??''),String(x.des??''),String(x.con??'').trim(),x.imp])];
+  const w2=XLSX.utils.aoa_to_sheet(cr);
+  for(let r=0;r<cr.length;r++)for(let c=0;c<6;c++){const cl=w2[XLSX.utils.encode_cell({r,c})];if(!cl)continue;cl.s=r?st.cell:st.head;if(r&&c===0)cl.z='dd/mm/yyyy';if(r&&c===5)cl.z='#,##0.00'}
+  w2['!cols']=[{wch:12},{wch:10},{wch:34},{wch:34},{wch:44},{wch:16}];
+  w2['!autofilter']={ref:'A1:F'+cr.length};
+  XLSX.utils.book_append_sheet(wb,w2,'Cruces excluidos');
+  try{XLSX.writeFile(wb,'Giros por mes.xlsx')}catch(e){$('xls').textContent='No se pudo descargar acá'}
+});
 $('copy').addEventListener('click',async()=>{
   const t=[...$('tbl').rows].map(r=>[...r.cells].slice(0,7).map(c=>c.textContent).join('\t')).join('\n');
   try{await navigator.clipboard.writeText(t);$('copy').textContent='¡Copiada!'}catch{$('copy').textContent='No se pudo copiar'}
