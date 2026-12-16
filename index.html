@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Giros por mes</title>
+<meta name="claude:search" content="Herramienta para subir un Excel de transferencias y ver, mes por mes, cuántos giros de subida y de bajada hubo y por qué monto. Descarta automáticamente los cruces entre cuentas y marca el mes en curso. Página clara con una zona para soltar el archivo, una tabla mensual con totales y barras, y un listado de cruces excluidos. Parecido a un resumen o tablero de transferencias.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#10191e);--ink:light-dark(#121212,#eef2f4);--mut:light-dark(#5b6670,#9fb0ba);--red:#e3120b;--sl:light-dark(#2e6f8e,#7fb8d4);--pan:light-dark(#e3ecf0,#1a2830);--rule:light-dark(#cfd8dd,#2b3b45)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Source Serif 4",Georgia,serif;font-weight:600;line-height:1.05;margin:0}
+.w{max-width:1240px;margin:0 auto;padding:0 20px}
+button,label.btn{font:600 15px Inter,sans-serif;min-height:44px;padding:0 18px;border-radius:6px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:8px}
+button:focus-visible,input:focus-visible,label.btn:focus-within{outline:3px solid var(--sl);outline-offset:2px}
+.num{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+pre,.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}}
+</style>
+</head>
+<body>
+
+<style>
+header{border-top:6px solid var(--red);padding:22px 0 18px}
+.tab{display:inline-block;background:var(--red);color:#fff;font-weight:600;font-size:13px;padding:3px 10px;margin-bottom:14px}
+header h1{font-size:clamp(32px,5vw,48px)}
+header p{color:var(--mut);margin:10px 0 0;max-width:68ch}
+#drop{margin-top:22px;background:var(--pan);border:2px dashed var(--sl);border-radius:10px;padding:28px 20px;display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between}
+#drop.on{border-color:var(--red)}
+#drop strong{font-size:18px;display:block}
+#drop span{color:var(--mut);font-size:14px}
+#file{position:absolute;opacity:0;width:1px;height:1px}
+label.btn{background:var(--red);border-color:var(--red);color:#fff}
+#msg{margin:12px 0 0;font-size:14px;color:var(--mut)}
+#msg.err{color:var(--red);font-weight:600}
+</style>
+<header class="w">
+  <div class="tab">Transferencias</div>
+  <h1>Giros de subida y bajada, mes por mes</h1>
+  <p>Subí el Excel que baja del sistema. Subida = <em>Hacia el exterior</em>, bajada = <em>Desde el exterior</em>. Todo cuenta como giro, diga TT o no, salvo los cruces entre cuentas propias (P.F. → P.F.), a menos que el concepto diga «X GIRO». Las de cliente a cliente (Cte. → Cte.) suman una subida y una bajada, como en la planilla. Compra/venta de USDT no se cuenta (tilde para incluirla).</p>
+  <div id="drop">
+    <div><strong>Soltá el archivo acá</strong><span>.xlsx, .xls o .csv — se procesa en tu navegador, no se sube a ningún lado</span></div>
+    <label class="btn" for="file">Elegir archivo<input id="file" type="file" accept=".xlsx,.xls,.csv"></label>
+  </div>
+  <p id="msg">Esperando archivo…</p>
+</header>
+
+<style>
+#res{display:none;padding-bottom:40px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:0;border-top:2px solid var(--ink);margin-top:8px}
+.kpi{padding:16px 16px 14px 0;border-bottom:1px solid var(--rule)}
+.kpi b{display:block;font:600 clamp(28px,4vw,40px)/1.1 "Source Serif 4",serif;font-variant-numeric:tabular-nums}
+.kpi span{font-size:14px;color:var(--mut)}
+.kpi.up b{color:var(--sl)}.kpi.dn b{color:var(--red)}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin:28px 0 12px}
+.bar h2{font-size:28px}
+.opts{display:flex;flex-wrap:wrap;gap:14px;align-items:center;font-size:14px}
+.opts label{display:flex;gap:6px;align-items:center;min-height:44px;cursor:pointer}
+.opts input{width:18px;height:18px;accent-color:var(--red)}
+table{width:100%;border-collapse:collapse}
+th{font-size:13px;font-weight:600;color:var(--mut);text-align:right;padding:8px 10px;border-bottom:2px solid var(--ink);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+td{padding:9px 10px;border-bottom:1px solid var(--rule)}
+tr.tot td{font-weight:700;border-top:2px solid var(--ink);border-bottom:0;background:var(--pan)}
+tr.cur td{color:var(--mut);font-style:italic}
+.gr{font-weight:700}
+.mini{display:flex;height:8px;width:120px;background:var(--pan);border-radius:2px;overflow:hidden}
+.mini i{display:block;height:100%}
+.leg{font-size:13px;color:var(--mut);margin-top:10px}
+.leg i{display:inline-block;width:10px;height:10px;margin:0 4px 0 12px;vertical-align:-1px}
+</style>
+<main id="res" class="w">
+  <div class="kpis" id="kpis"></div>
+  <div class="bar">
+    <h2>Por mes</h2>
+    <div class="opts">
+      <label><input type="checkbox" id="hideCur" checked> Ocultar mes en curso</label>
+      <label><input type="checkbox" id="usdt"> Contar compra/venta USDT</label>
+      <label><input type="checkbox" id="swap"> Invertir subida/bajada</label>
+      <button id="copy">Copiar tabla</button>
+    </div>
+  </div>
+  <div class="scroll"><table id="tbl"></table></div>
+  <p class="leg">Barra:<i style="background:var(--sl)"></i>subida<i style="background:var(--red)"></i>bajada · Montos en USD (columna Importe)</p>
+
+  <div class="bar"><h2>Cruces excluidos</h2><div class="opts"><label>Mes <select id="cm" style="font:16px Inter;min-height:44px;padding:0 8px"></select></label></div></div>
+  <div class="scroll"><table id="cru"></table></div>
+  <p class="leg" id="otros"></p>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const MES=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nf=new Intl.NumberFormat('es-AR');
+const mf=new Intl.NumberFormat('es-AR',{maximumFractionDigits:0});
+const now=new Date(); const curKey=now.getFullYear()*100+now.getMonth()+1;
+let rows=null, cruces=[], otros={anul:0,noconf:0,sinSent:0,sinFecha:0};
+
+const norm=s=>String(s??'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').trim();
+const tipo=s=>{const t=norm(s).split(':')[0].replace(/\./g,'').trim();return t};
+function fecha(v){
+  if(Object.prototype.toString.call(v)==='[object Date]')return isNaN(v)?null:new Date(v.getFullYear(),v.getMonth(),v.getDate()+(v.getHours()>=12?1:0));
+  if(typeof v==='number')return new Date(Math.round((v-25569)*864e5)+12*36e5);
+  const m=String(v??'').match(/(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})/);
+  if(m){let y=+m[3];if(y<100)y+=2000;return new Date(y,+m[2]-1,+m[1])}
+  const m2=String(v??'').match(/(\d{4})-(\d{2})-(\d{2})/);
+  if(m2)return new Date(+m2[1],+m2[2]-1,+m2[3]);
+  return null;
+}
+const numv=v=>{if(typeof v==='number')return v;let s=String(v??'').trim();if(!s)return 0;if(/,\d{1,2}$/.test(s))s=s.replace(/\./g,'').replace(',','.');else s=s.replace(/,/g,'');return parseFloat(s)||0};
+
+function parse(buf){
+  const wb=XLSX.read(buf,{type:'array',cellDates:true});
+  for(const name of wb.SheetNames){
+    const a=XLSX.utils.sheet_to_json(wb.Sheets[name],{header:1,raw:true,defval:null});
+    const hi=a.findIndex(r=>r&&r.some(c=>norm(c).includes('sentido')));
+    if(hi<0)continue;
+    const H=a[hi].map(norm);
+    const col=k=>H.findIndex(h=>h.includes(k));
+    const c={sent:col('sentido'),fecha:H.findIndex(h=>h==='ope - fecha'||h==='fecha'),est:col('estado'),ori:col('entidad origen'),des:col('entidad destino'),imp:H.findIndex(h=>h==='ope - importe'||h==='importe'),anu:col('anulacion'),con:col('concepto'),id:col('id')};
+    if(c.fecha<0)c.fecha=col('fecha');
+    if(c.imp<0)c.imp=col('importe');
+    return {data:a.slice(hi+1).filter(r=>r&&r.some(x=>x!==null&&x!=='')),c};
+  }
+  throw new Error('No encontré la columna "Sentido" en ninguna hoja.');
+}
+
+function process(p){
+  const {data,c}=p; const by={}; cruces=[]; otros={anul:0,noconf:0,sinSent:0,sinFecha:0};
+  for(const r of data){
+    const s=norm(r[c.sent]);
+    const dir=s.includes('hacia')?'up':s.includes('desde')?'dn':null;
+    if(!dir){otros.sinSent++;continue}
+    if(c.anu>=0&&r[c.anu]!==null&&r[c.anu]!==''){otros.anul++;continue}
+    if(c.est>=0&&r[c.est]!==null&&!norm(r[c.est]).startsWith('confirmada')){otros.noconf++;continue}
+    const f=fecha(r[c.fecha]); if(!f||isNaN(f)){otros.sinFecha++;continue}
+    const key=f.getFullYear()*100+f.getMonth()+1;
+    const imp=numv(r[c.imp]);
+    const con=c.con>=0?r[c.con]:'';
+    const ncon=norm(con);
+    const to=tipo(r[c.ori]), td=tipo(r[c.des]);
+    // Cruce: movimiento entre cuentas propias de banco (P.F. -> P.F.), salvo que el concepto diga "X GIRO"
+    if(to==='pf'&&td==='pf'&&!/x giro/.test(ncon)){cruces.push({key,f,dir,ori:r[c.ori],des:r[c.des],imp,con});continue}
+    const b=by[key]??={up:0,dn:0,upM:0,dnM:0,upU:0,dnU:0,upUM:0,dnUM:0,cr:0};
+    const usdt=/wallet/.test(norm(r[c.ori])+' '+norm(r[c.des]))||/usdt|sudt/.test(ncon);
+    // Cliente a cliente (Cte. -> Cte.): en la planilla cuenta como una subida y una bajada
+    const dirs=(to==='cte'&&td==='cte')?['up','dn']:[dir];
+    for(const x of dirs){ if(usdt){b[x+'U']++;b[x+'UM']+=imp} b[x]++; b[x+'M']+=imp; }
+  }
+  for(const x of cruces){(by[x.key]??={up:0,dn:0,upM:0,dnM:0,upU:0,dnU:0,upUM:0,dnUM:0,cr:0}).cr++}
+  rows=by; render();
+}
+
+const lab=k=>MES[k%100-1]+' '+Math.floor(k/100);
+
+function render(){
+  if(!rows)return;
+  const sw=$('swap').checked, hide=$('hideCur').checked, xu=!$('usdt').checked;
+  const U=sw?'dn':'up', D=sw?'up':'dn';
+  const keys=Object.keys(rows).map(Number).sort((a,b)=>a-b).filter(k=>!(hide&&k>=curKey));
+  const T={u:0,d:0,uM:0,dM:0,cr:0};
+  const V=(b,d)=>b[d]-(xu?b[d+'U']:0), VM=(b,d)=>b[d+'M']-(xu?b[d+'UM']:0);
+  const max=Math.max(1,...keys.map(k=>V(rows[k],U)+V(rows[k],D)));
+  let h='<thead><tr><th>Mes</th><th>Giros subida</th><th>Giros bajada</th><th>Total giros</th><th>Monto subida</th><th>Monto bajada</th><th>Cruces excl.</th><th></th></tr></thead><tbody>';
+  for(const k of keys){
+    const b=rows[k],u=V(b,U),d=V(b,D),uM=VM(b,U),dM=VM(b,D);
+    T.u+=u;T.d+=d;T.uM+=uM;T.dM+=dM;T.cr+=b.cr;
+    h+=`<tr class="${k===curKey?'cur':''}"><td>${lab(k)}${k===curKey?' (en curso)':''}</td><td class="num">${nf.format(u)}</td><td class="num">${nf.format(d)}</td><td class="num gr">${nf.format(u+d)}</td><td class="num">${mf.format(uM)}</td><td class="num">${mf.format(dM)}</td><td class="num">${nf.format(b.cr)}</td><td><div class="mini" style="width:${Math.max(8,120*(u+d)/max)}px"><i style="width:${u/(u+d||1)*100}%;background:var(--sl)"></i><i style="flex:1;background:var(--red)"></i></div></td></tr>`;
+  }
+  h+=`<tr class="tot"><td>Total</td><td class="num">${nf.format(T.u)}</td><td class="num">${nf.format(T.d)}</td><td class="num">${nf.format(T.u+T.d)}</td><td class="num">${mf.format(T.uM)}</td><td class="num">${mf.format(T.dM)}</td><td class="num">${nf.format(T.cr)}</td><td></td></tr></tbody>`;
+  $('tbl').innerHTML=h;
+  const per=keys.length?lab(keys[0])+' – '+lab(keys.at(-1)):'';
+  $('kpis').innerHTML=[
+    ['up',nf.format(T.u),'giros de subida'],['dn',nf.format(T.d),'giros de bajada'],['',nf.format(T.u+T.d),'giros totales · '+esc(per)],['',nf.format(T.cr),'cruces excluidos']
+  ].map(([c,v,t])=>`<div class="kpi ${c}"><b>${v}</b><span>${t}</span></div>`).join('');
+  const sel=$('cm'), prev=sel.value;
+  const ck=[...new Set(cruces.map(x=>x.key))].sort((a,b)=>a-b);
+  sel.innerHTML='<option value="all">Todos</option>'+ck.map(k=>`<option value="${k}">${lab(k)}</option>`).join('');
+  if([...sel.options].some(o=>o.value===prev))sel.value=prev;
+  renderCru();
+  const o=[];
+  if(otros.anul)o.push(otros.anul+' anuladas');
+  if(otros.noconf)o.push(otros.noconf+' no confirmadas');
+  if(otros.sinSent)o.push(otros.sinSent+' sin sentido válido');
+  if(otros.sinFecha)o.push(otros.sinFecha+' sin fecha');
+  $('otros').textContent=o.length?'Además se dejaron afuera: '+o.join(', ')+'.':'';
+}
+
+function renderCru(){
+  const v=$('cm').value, sw=$('swap').checked;
+  const L=cruces.filter(x=>v==='all'||x.key==+v).sort((a,b)=>a.f-b.f);
+  const show=L.slice(0,300);
+  $('cru').innerHTML='<thead><tr><th>Fecha</th><th>Sentido</th><th>Origen</th><th>Destino</th><th>Importe</th></tr></thead><tbody>'+
+    show.map(x=>`<tr><td>${x.f.toLocaleDateString('es-AR')}</td><td>${(x.dir==='up')!==sw?'Subida':'Bajada'}</td><td>${esc(x.ori)}</td><td>${esc(x.des)}</td><td class="num">${mf.format(x.imp)}</td></tr>`).join('')+
+    (L.length>300?`<tr><td colspan="5">… y ${nf.format(L.length-300)} más (elegí un mes para ver menos)</td></tr>`:'')+'</tbody>';
+}
+
+function load(file){
+  const msg=$('msg'); msg.className=''; msg.textContent='Leyendo '+file.name+'…';
+  const fr=new FileReader();
+  fr.onload=()=>{try{process(parse(new Uint8Array(fr.result)));$('res').style.display='block';msg.textContent='Archivo: '+file.name}catch(e){msg.className='err';msg.textContent='No pude leer el archivo: '+e.message}};
+  fr.onerror=()=>{msg.className='err';msg.textContent='No pude abrir el archivo.'};
+  fr.readAsArrayBuffer(file);
+}
+
+$('file').addEventListener('change',e=>{const f=e.target.files[0];if(f)load(f)});
+const dz=$('drop');
+['dragenter','dragover'].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.add('on')}));
+['dragleave','drop'].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.remove('on')}));
+dz.addEventListener('drop',e=>{const f=e.dataTransfer.files[0];if(f)load(f)});
+$('hideCur').addEventListener('change',render);
+$('swap').addEventListener('change',render);
+$('usdt').addEventListener('change',render);
+$('cm').addEventListener('change',renderCru);
+$('copy').addEventListener('click',async()=>{
+  const t=[...$('tbl').rows].map(r=>[...r.cells].slice(0,7).map(c=>c.textContent).join('\t')).join('\n');
+  try{await navigator.clipboard.writeText(t);$('copy').textContent='¡Copiada!'}catch{$('copy').textContent='No se pudo copiar'}
+  setTimeout(()=>$('copy').textContent='Copiar tabla',1800);
+});
+}
+</script>
+</body>
+</html>
