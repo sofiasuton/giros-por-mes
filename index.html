@@ -47,7 +47,7 @@ label.btn{background:var(--red);border-color:var(--red);color:#fff}
 <header class="w">
   <div class="tab">Transferencias</div>
   <h1>Giros de subida y bajada, mes por mes</h1>
-  <p>Subí una o varias planillas PANORAMA y apretá Procesar. De cada hoja (un mes) cuenta las filas con importe en <em>IMP. SUBIDA / SALIDA</em> y en <em>IMP. BAJADA / ENT</em>, hasta la fila de totales. Las filas pintadas de violeta son devoluciones y no se cuentan. También acepta el Excel que baja del sistema.</p>
+  <p>Subí una o varias planillas PANORAMA y apretá Procesar. De cada hoja (un mes) cuenta las filas con importe en <em>IMP. SUBIDA / SALIDA</em> y en <em>IMP. BAJADA / ENT</em>, hasta la fila de totales. Las filas pintadas de violeta son devoluciones: no se cuentan, y en la tabla se ve cuántas se excluyeron por mes. También acepta el Excel que baja del sistema.</p>
   <div id="drop">
     <div><strong>Soltá uno o varios archivos acá</strong><span>.xlsx, .xls o .csv — se procesan en tu navegador, no se suben a ningún lado</span></div>
     <div class="acts"><label class="btn" for="file">Elegir archivos<input id="file" type="file" accept=".xlsx,.xls,.csv" multiple></label>
@@ -99,8 +99,7 @@ tr.cur td{color:var(--mut);font-style:italic}
   <p class="leg">Barra:<i style="background:var(--sl)"></i>subida<i style="background:var(--red)"></i>bajada · Montos en USD (columna Importe)</p>
 
   <div>
-  <div class="bar"><h2 id="exth">Excluidas</h2><div class="opts"><label>Mes <select id="cm" style="font:16px Inter;min-height:44px;padding:0 8px"></select></label></div></div>
-  <div class="scroll"><table id="cru"></table></div>
+  <h2 id="exth" hidden></h2><select id="cm" hidden></select><table id="cru" hidden></table>
   <p class="leg" id="otros"></p>
   </div>
 </main>
@@ -345,7 +344,7 @@ $('xls').addEventListener('click',()=>{
   for(let r=0;r<cr.length;r++)for(let c=0;c<7;c++){const cl=w3[E({r,c})];if(!cl)continue;cl.s=r?F({b:L,h:c>=3&&c<=5?'left':'center'}):hs;if(r&&c===0)cl.z='dd/mm/yyyy';if(r&&c===6){cl.z='#,##0.00';cl.s=F({b:L,h:'right'})}}
   w3['!cols']=[{wch:12},{wch:12},{wch:10},{wch:30},{wch:34},{wch:34},{wch:16}];
   w3['!autofilter']={ref:'A1:G'+cr.length};
-  if(cruces.length)XLSX.utils.book_append_sheet(wb,w3,'Excluidas');
+
   try{XLSX.writeFile(wb,'Giros por mes.xlsx')}catch(e){$('xls').textContent='No se pudo descargar acá'}
 });
 $('copy').addEventListener('click',async()=>{
