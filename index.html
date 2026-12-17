@@ -322,35 +322,10 @@ $('xls').addEventListener('click',()=>{
   const sub=(fname.includes(', ')?'Archivos: ':'Archivo: ')+fname+' · Período: '+per+(pan?' · Sin devoluciones (violeta)':'')+(sys?' · Sin cruces entre cuentas'+($('usdt').checked?'':' · Sin compra/venta USDT'):'');
   const wb=XLSX.utils.book_new();
 
-  // Hoja 1: cuadro con meses en columnas, igual al formato de la planilla
-  const ws={}, lastC=n+1, col=c=>XLSX.utils.encode_col(c);
-  const put=(r,c,v,st,z)=>{const cell=typeof v==='string'&&v.startsWith('=')?{t:'n',f:v.slice(1)}:typeof v==='number'?{t:'n',v}:{t:'s',v:String(v)};cell.s=st;if(z)cell.z=z;ws[E({r,c})]=cell};
-  put(0,0,'Giros de subida y bajada por mes',{font:{name:'Calibri',sz:16,bold:true}});
-  put(1,0,sub,{font:{name:'Calibri',sz:10,italic:true,color:{rgb:'5B6670'}}});
-  const hr=3, head=F({font:{bold:true,color:{rgb:'FFFFFF'}},fill:'2E6F8E'});
-  put(hr,0,'',head); D.forEach((x,i)=>put(hr,i+1,x.short,head)); put(hr,lastC,'TOTAL',head);
-  const lab0=(t,fill,bold)=>F({h:'left',fill,font:{bold}}), val=(fill,bold)=>F({fill,font:{bold}});
-  const R={u:hr+1,d:hr+2,t:hr+3};
-  const rowsDef=[[R.u,'CANT GIROS SUBIDA',null,false],[R.d,'CANT GIROS BAJADA',null,false],[R.t,'TOTAL GIROS','FFFF00',false]];
-  for(const [r,t,fill,bo] of rowsDef){
-    put(r,0,t,lab0(t,fill,bo));
-    for(let i=0;i<=n;i++){
-      const c=i+1, C=col(c), isT=i===n, st=val(fill,isT);
-      if(r===R.u)put(r,c,isT?`=SUM(B${r+1}:${col(n)}${r+1})`:D[i].u,st,'#,##0');
-      if(r===R.d)put(r,c,isT?`=SUM(B${r+1}:${col(n)}${r+1})`:D[i].d,st,'#,##0');
-      if(r===R.t)put(r,c,`=${C}${R.u+1}+${C}${R.d+1}`,st,'#,##0');
-    }
-  }
-  ws['!ref']=XLSX.utils.encode_range({s:{r:0,c:0},e:{r:R.t,c:lastC}});
-  ws['!cols']=[{wch:22},...D.map(()=>({wch:10})),{wch:12}];
-  ws['!rows']=[{hpt:24},{},{},{hpt:20}];
-  ws['!merges']=[{s:{r:0,c:0},e:{r:0,c:lastC}},{s:{r:1,c:0},e:{r:1,c:lastC}}];
-  XLSX.utils.book_append_sheet(wb,ws,'Cuadro');
-
-  // Hoja 2: detalle por mes con montos
+  // Hoja 1: resumen con los meses en filas (como en la página), cantidades e importes
   const H=['Mes','Giros subida','Giros bajada','Total giros','Monto subida (USD)','Monto bajada (USD)'].concat([{'Cruces excl.':'Cruces excluidos','Devol. excl.':'Devoluciones excluidas'}[excName()]||'Excluidas']), nc=H.length-1;
   const w2={}; const P=(r,c,v,st,z)=>{const cell=typeof v==='string'&&v.startsWith('=')?{t:'n',f:v.slice(1)}:typeof v==='number'?{t:'n',v}:{t:'s',v:String(v)};cell.s=st;if(z)cell.z=z;w2[E({r,c})]=cell};
-  P(0,0,'Detalle por mes',{font:{name:'Calibri',sz:16,bold:true}}); P(1,0,sub,{font:{name:'Calibri',sz:10,italic:true,color:{rgb:'5B6670'}}});
+  P(0,0,'Giros de subida y bajada por mes',{font:{name:'Calibri',sz:16,bold:true}}); P(1,0,sub,{font:{name:'Calibri',sz:10,italic:true,color:{rgb:'5B6670'}}});
   H.forEach((h,c)=>P(3,c,h,F({font:{bold:true,color:{rgb:'FFFFFF'}},fill:'2E6F8E',wrap:true})));
   const cs=F({b:L}), csl=F({b:L,h:'left'});
   D.forEach((x,i)=>{const r=4+i,R1=r+1;
@@ -361,9 +336,9 @@ $('xls').addEventListener('click',()=>{
   w2['!cols']=[{wch:22},{wch:12},{wch:12},{wch:12},{wch:20},{wch:20},{wch:13}];
   w2['!rows']=[{hpt:24},{},{},{hpt:32}];
   w2['!merges']=[{s:{r:0,c:0},e:{r:0,c:nc}},{s:{r:1,c:0},e:{r:1,c:nc}}];
-  XLSX.utils.book_append_sheet(wb,w2,'Detalle');
+  XLSX.utils.book_append_sheet(wb,w2,'Resumen');
 
-  // Hoja 3: operaciones excluidas (cruces / devoluciones)
+  // Hoja 2: operaciones excluidas (cruces / devoluciones)
   const sw=$('swap').checked, hs=F({font:{bold:true,color:{rgb:'FFFFFF'}},fill:'2E6F8E'});
   const cr=[['Fecha','Tipo','Sentido','Origen / cliente','Destino / beneficiario','Concepto / obs.','Importe (USD)'],...cruces.slice().sort((a,b)=>a.f-b.f).map(x=>[(Date.UTC(x.f.getFullYear(),x.f.getMonth(),x.f.getDate())-Date.UTC(1899,11,30))/864e5,x.tipo,(x.dir==='up')!==(sw&&x.tipo==='Cruce')?'Subida':'Bajada',String(x.ori??''),String(x.des??''),String(x.con??'').trim(),x.imp])];
   const w3=XLSX.utils.aoa_to_sheet(cr);
